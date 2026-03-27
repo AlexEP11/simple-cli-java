@@ -1,93 +1,62 @@
 package com.alexep11.commands;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.util.List;
+import java.util.Optional;
+
+import com.alexep11.core.executor.DryRunExecutor;
+import com.alexep11.core.executor.FileExecutor;
+import com.alexep11.core.executor.PlanExecutor;
+import com.alexep11.core.executor.RealFileExecutor;
+import com.alexep11.core.model.MoveOperation;
+import com.alexep11.core.planner.OrganizerPlanner;
+import com.alexep11.core.scanner.FileScanner;
 
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
 
-@Command(name = "organize", description = "Organize the files from a path into folders")
+@Command(name = "organize", description = "Organize the files from a path into folders", mixinStandardHelpOptions = true)
 public class OrginizeFilesCommand implements Runnable {
 
-    @Option(names = { "--path", "--p" }, description = "The files path where will organize the files", required = true)
+    @Parameters(index = "0", description = "The files path where will organize the files")
     String path;
 
     @Option(names = { "--overwrite" }, description = "Overwrite the files in the new directories")
     boolean overwrite;
 
+    @Option(names = { "-e", "--extension" }, description = "Specify the extension that you want organize")
+    String extension;
+
+    @Option(names = "--dry-run", description = "Execute a test for a organize command")
+    boolean dryRun;
+
     @Override
     public void run() {
 
-        File dirFile = new File(path);
+        try {
+            Path root = Path.of(path);
 
-        if (!dirFile.exists()) {
-            System.out.println("The path file doesn't exist");
-            return;
-        }
-
-        if (!dirFile.isDirectory()) {
-            System.out.println("The path file isn't a directory");
-            return;
-        }
-
-        File[] fileList = dirFile.listFiles();
-
-        if (fileList == null) {
-            System.out.println("The program doesn't have the permissions to access the directory");
-            return;
-        }
-
-        if (fileList.length == 0) {
-            System.out.println("The directory is empty");
-            return;
-        }
-
-        for (File file : fileList) {
-
-            if (!file.isFile())
-                continue;
-
-            String extension = getExtensions(file.getName());
-
-            if (extension == null || extension.isEmpty()) {
-                extension = "no_extension";
+            if (!Files.exists(root) || !Files.isDirectory(root)) {
+                System.out.println("Invalid directory");
+                return;
             }
 
-            File directory = new File(path, extension.toUpperCase());
+            List<Path> files = FileScanner.scan(root);
 
-            if (!directory.exists()) {
-                directory.mkdirs();
-            }
+            List<MoveOperation> plan = OrganizerPlanner.buildPlan(files, root, Optional.ofNullable(extension));
 
-            Path source = file.toPath();
-            Path target = Path.of(directory.getPath(), file.getName());
+            System.out.println("Planned operations: " + plan.size());
 
-            if (Files.exists(target) && !overwrite) {
-                System.out.println("Skipping (already exist): " + target);
-                continue;
-            }
-            try {
-                if (overwrite) {
-                    Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
-                } else {
-                    Files.move(source, target);
-                }
-                System.out.println("Moved: " + file.getName() + " -> " + extension + "/");
-            } catch (IOException e) {
-                System.out.println("Error moving the file: " + file.getName());
-            }
+            FileExecutor executor = dryRun ? new DryRunExecutor() : new RealFileExecutor(overwrite);
+
+            PlanExecutor.execute(plan, executor);
+
+        } catch (IOException e) {
+            System.out.println("Fatal error: " + e.getMessage());
         }
 
-    }
-
-    public static String getExtensions(String fileName) {
-        int lastDot = fileName.lastIndexOf(".");
-        if (lastDot <= 0 || lastDot == fileName.length() - 1) {
-            return null;
-        }
-        return fileName.substring(lastDot + 1);
     }
 }
