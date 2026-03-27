@@ -1,0 +1,22 @@
+<assembly xmlns="http://maven.apache.org/ASSEMBLY/2.1.1">
+  <id>dist</id>
+
+  <formats>
+    <format>zip</format>
+  </formats>
+
+  <includeBaseDirectory>false</includeBaseDirectory>
+
+  <files>
+    <file>
+      <source>${project.build.directory}/${project.build.finalName}.jar</source>
+      <outputDirectory>/</outputDirectory>
+      <destName>yan.jar</destName>
+    </file>
+
+    <file>
+      <source>${project.basedir}/yan.bat</source>
+      <outputDirectory>/</outputDirectory>
+    </file>
+  </files>
+</assembly>
